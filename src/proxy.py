@@ -1,13 +1,19 @@
 """Learned AC-OPF proxies and restoration layers."""
-import time, copy, numpy as np, torch, torch.nn as nn, osqp, scipy.sparse as sp
+import os, glob, time, copy, numpy as np, torch, torch.nn as nn, osqp, scipy.sparse as sp
 from opflib import *
 torch.set_num_threads(1)
 
 
+def load_raw(name):
+    """All solved samples of a case; a case stored in parts (name_part1.npy, ...) is joined in order."""
+    one = f'../data/{name}.npy'
+    parts = [one] if os.path.exists(one) else sorted(glob.glob(f'../data/{name}_part*.npy'))
+    if not parts: raise FileNotFoundError(one)
+    return [r for q in parts for r in np.load(q, allow_pickle=True)]
+
+
 def load_data(name):
-    R = list(np.load(f'../data/{name}.npy', allow_pickle=True))
-    R = [r for r in R if r['ok']]
-    return R
+    return [r for r in load_raw(name) if r['ok']]
 
 
 class MLP(nn.Module):

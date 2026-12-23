@@ -135,7 +135,7 @@ class Grid:
         Pg = np.zeros(self.ng); Pg[self.gnr] = u[:len(self.gnr)]
         S = V * np.conj(self.Ybus @ V)
         Sbus_g = S + Pd + 1j * Qd                        # generation per bus
-        Pg[self.gref] = Sbus_g[self.ref].real - (self.Cg[self.ref] @ Pg - Pg[self.gref])
+        Pg[self.gref] = Sbus_g[self.ref].real - (float((self.Cg @ Pg)[self.ref]) - Pg[self.gref])
         # reactive generation per gen bus, shared among gens in proportion to Q range
         Qbus = Sbus_g.imag
         Qg = np.zeros(self.ng)

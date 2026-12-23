@@ -1,37 +1,42 @@
-"""Framework flowchart of Paper 11 (black-and-white, IEEE style). Usage: python p11_arch.py OUT"""
+"""Flowchart of the TRUST restoration loop (tinted by role: data, computation, decision, output). Usage: python p11_arch.py OUT"""
 import sys, matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.patches import Rectangle
-from matplotlib.lines import Line2D
+from matplotlib.patches import Rectangle, Polygon
 OUT = sys.argv[1]
 plt.rcParams.update({"font.family": "serif", "font.serif": ["Liberation Serif", "TeX Gyre Termes", "DejaVu Serif"], "mathtext.fontset": "stix", "savefig.dpi": 700, "savefig.bbox": "tight"})
-# Methods: fig_framework.png
-# 1. Flowchart of the study: benchmark data, predictors, restoration methods, the proposed TRUST layer and the shared evaluation.
-fig, ax = plt.subplots(figsize=(7.1, 4.4)); ax.set_xlim(0, 100); ax.set_ylim(0, 63); ax.axis("off")
-def box(x, y, w, h, title=None, text=None, ls="-", lw=1.1, fs=7.8, tfs=10):
-    ax.add_patch(Rectangle((x, y), w, h, fill=False, ec="black", lw=lw, ls=ls))
-    if title: ax.text(x + w / 2, y + h - 2.3, title, ha="center", va="center", fontsize=tfs)
-    if text: ax.text(x + w / 2, y + h / 2 - (1.2 if title else 0), text, ha="center", va="center", fontsize=fs, linespacing=1.25)
-def arr(x0, y0, x1, y1): ax.annotate("", (x1, y1), (x0, y0), arrowprops=dict(arrowstyle="-|>", color="black", lw=1.0, shrinkA=0, shrinkB=0, mutation_scale=9))
-DS, DT = (0, (5, 2.5)), (0, (1, 1.6))
-box(1, 35, 29, 27, "Benchmark data")
-box(3, 47, 25, 9.5, text="PGLib-OPF cases\n30, 118 and 300 buses;\nload factor 0.85–1.15", ls=DS)
-box(3, 36.5, 25, 9, text="Reference AC-OPF (PIPS)\nbase topology and\nunseen N-1 outages", ls=DS)
-arr(15.5, 35, 15.5, 31.6)
-box(1, 6, 29, 25.5, "Learned predictors")
-box(3, 18.5, 25, 8.5, text="MLP of controls u: P$_g$ and\n|V| at generator buses,\nscaled into their bounds")
-box(3, 7.5, 25, 9, text="Full-state baselines:\nDeepOPF-V (voltages),\nLagrangian-dual network")
-arr(15.5, 18.5, 15.5, 16.6)
-box(34, 30, 65, 32, "Restoration of the prediction")
-box(36, 45, 30, 11.5, text="A. Comparators\nDC-OPF + power flow;\nMLP + power flow (completion)", fs=7.6)
-box(67.5, 45, 29.5, 11.5, text="B. Iterative comparators\nDC3-style gradient steps;\nwarm-started AC-OPF", fs=7.6)
-box(36, 32, 61, 11, text="C. TRUST (proposed)\nNewton power flow → power-flow sensitivities → trust-region QP on the\nlinearised limits with a cost term → repeat until max. violation ≤ 10$^{-4}$ p.u.", fs=7.6, lw=1.8)
-ax.plot([28, 32, 32], [12, 12, 50], color="black", lw=1.0); arr(32, 50, 35.6, 50)
-box(34, 1, 65, 25.5, "Shared evaluation")
-box(36, 3, 30, 18.5, text="Solution quality\nfeasibility at 10$^{-3}$ and 10$^{-4}$ p.u.,\noptimality gap, constraint\nviolation by group", ls=DT, fs=7.6)
-box(67.5, 3, 29.5, 18.5, text="Cost and robustness\nrun time, speed-up, iterations;\nN-1 topologies, 2–3 seeds;\nablations, paired bootstrap", ls=DT, fs=7.6)
-arr(51, 30, 51, 26.7); arr(82, 30, 82, 26.7)
-hs = [Line2D([], [], color="black", ls=DS, lw=1.2), Line2D([], [], color="black", ls="-", lw=1.2), Line2D([], [], color="black", ls=DT, lw=1.2)]
-ax.legend(hs, ["Data", "Model", "Analysis"], loc="upper left", bbox_to_anchor=(0.0, 0.0), ncol=3, frameon=False, fontsize=9, handlelength=3, columnspacing=3)
-fig.savefig(f"{OUT}/fig_framework.png"); print("ok")
+def save700(fig, path, width):
+    """Save so that the file has exactly 700 dpi at its printed width in the paper (7.0 in, or 3.4 in for one column)."""
+    import io; from PIL import Image
+    fig.canvas.draw(); bb = fig.get_tightbbox(fig.canvas.get_renderer()); w = bb.width + 2 * plt.rcParams['savefig.pad_inches']
+    b = io.BytesIO(); fig.savefig(b, format='png', dpi=700 * width / w); b.seek(0); im = Image.open(b).convert('RGB')
+    W = round(700 * width)
+    if im.width != W: im = im.resize((W, round(im.height * W / im.width)), Image.LANCZOS)
+    im.save(path, dpi=(700, 700))
+# Methods: Fig1_trust_loop.png
+# 1. One pass of the restoration: Newton power flow, stopping test, sensitivities, QP, trial power flow, acceptance test.
+# 2. Dashed boxes: data; solid boxes: computations; dotted boxes: outputs that are analyzed.
+fig, ax = plt.subplots(figsize=(7.1, 3.1)); ax.set_xlim(-0.5, 104); ax.set_ylim(-2.5, 42.5); ax.axis("off")
+DS, DT = (0, (5, 2.5)), (0, (1, 1.6)); FS = 7.0
+def box(x, y, w, h, t, ls="-", lw=1.1, fc="#E9E6F7", ec="#3D348B"):
+    ax.add_patch(Rectangle((x, y), w, h, facecolor=fc, ec=ec, lw=lw, ls=ls)); ax.text(x + w / 2, y + h / 2, t, ha="center", va="center", fontsize=FS, linespacing=1.25)
+def dia(cx, cy, w, h, t):
+    ax.add_patch(Polygon([(cx - w / 2, cy), (cx, cy + h / 2), (cx + w / 2, cy), (cx, cy - h / 2)], facecolor="#FFF3D1", ec="#C98700", lw=1.2)); ax.text(cx, cy, t, ha="center", va="center", fontsize=FS, linespacing=1.15)
+def arr(p, q): ax.annotate("", q, p, arrowprops=dict(arrowstyle="-|>", color="black", lw=1.0, shrinkA=0, shrinkB=0, mutation_scale=9))
+def line(*p): ax.plot([a for a, _ in p], [b for _, b in p], color="black", lw=1.0)
+def lab(x, y, t, ha="center"): ax.text(x, y, t, ha=ha, va="center", fontsize=FS - 0.6, style="italic")
+box(0, 29, 18, 10, "Predicted set-points û\n(any predictor, trained\non the base network)", DS, fc="#E3F2FC", ec="#1F6FA8")
+box(0, 14, 18, 10, "Actual network:\n$Y$, limits, loads $d$\n(outage included)", DS, fc="#E3F2FC", ec="#1F6FA8")
+box(22, 29, 16, 10, "Newton power flow:\ncomplete AC state")
+dia(55, 34, 23, 15.5, "max. violation\n≤ 10$^{-4}$ p.u. after\na QP step?")
+box(82, 29, 18, 10, "Restored set-points $u$,\nAC state, remaining\nviolation", DT, lw=1.4, fc="#FDE9E5", ec="#C2452F")
+box(46, 14, 18, 9.5, "Sensitivities $G$ of all\nlimits, cost gradient")
+box(69, 14, 21, 9.5, "Convex QP: smallest cost-\naware step $z$ within the\nlinearized limits", lw=2.2, fc="#F9DCE8", ec="#A3195B")
+box(69, 0.5, 21, 7.5, "Trial Newton power flow\nat $u + Sz$")
+dia(54, 4.25, 21, 11.5, "violation not\nincreased?")
+arr((18, 34), (22, 34)); arr((38, 34), (43.5, 34)); arr((66.5, 34), (82, 34)); lab(74, 35.8, "yes (or $K$ reached)")
+arr((55, 26.25), (55, 23.5)); lab(56.2, 25, "no", "left"); arr((64, 18.75), (69, 18.75)); arr((79.5, 14), (79.5, 8)); arr((69, 4.25), (64.5, 4.25))
+line((43.5, 4.25), (40.5, 4.25)); arr((40.5, 4.25), (40.5, 34)); lab(39.6, 9, "yes:\n$u$ ← $u + Sz$", "right")
+line((18, 19), (30, 19)); arr((30, 19), (30, 29))
+line((54, 10), (54, 11.4), (95, 11.4), (95, 18.75)); arr((95, 18.75), (90, 18.75)); lab(96, 14.6, "no: halve\nradius Δ", "left")
+save700(fig, f"{OUT}/Fig1_trust_loop.png", 7.0); print("ok")
